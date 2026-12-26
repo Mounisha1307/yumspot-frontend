@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Android build files
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
