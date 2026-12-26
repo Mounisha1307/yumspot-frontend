@@ -17,7 +17,20 @@ export default function App() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState("");
 
-  // RESTAURANT SEARCH
+  const [authMode, setAuthMode] = useState(null);
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [loggedInUser, setLoggedInUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("yumspotUser")) || null;
+    } catch {
+      return null;
+    }
+  });
+
   async function searchRestaurants(e) {
     e.preventDefault();
 
@@ -33,7 +46,6 @@ export default function App() {
 
     try {
       const url = `${API}/api/search?food=${encodeURIComponent(food)}&location=${encodeURIComponent(location)}`;
-
       const response = await fetch(url);
       const data = await response.json();
 
@@ -53,7 +65,6 @@ export default function App() {
     }
   }
 
-  // YUMSPOT AI CHAT
   async function sendMessage(e) {
     e.preventDefault();
 
@@ -103,6 +114,86 @@ export default function App() {
     setMessage(text);
   }
 
+  function openAuth(mode) {
+    setAuthMode(mode);
+    setAuthName("");
+    setAuthEmail("");
+    setAuthPassword("");
+    setAuthMessage("");
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+
+    if (authLoading) return;
+
+    setAuthLoading(true);
+    setAuthMessage("");
+
+    try {
+      const endpoint =
+        authMode === "signup" ? "/api/signup" : "/api/login";
+
+      const body =
+        authMode === "signup"
+          ? {
+              name: authName.trim(),
+              email: authEmail.trim(),
+              password: authPassword
+            }
+          : {
+              email: authEmail.trim(),
+              password: authPassword
+            };
+
+      const response = await fetch(`${API}${endpoint}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.message || "Authentication failed."
+        );
+      }
+
+      if (authMode === "signup") {
+        setAuthMode("login");
+        setAuthPassword("");
+        setAuthMessage(
+          data.message || "Account created successfully! Please login."
+        );
+      } else {
+        if (!data.token || !data.user) {
+          throw new Error("Login response is missing account details.");
+        }
+
+        localStorage.setItem("yumspotToken", data.token);
+        localStorage.setItem("yumspotUser", JSON.stringify(data.user));
+
+        setLoggedInUser(data.user);
+        setAuthMessage("Login successful! Welcome to YumSpot 💜");
+        setAuthMode(null);
+      }
+    } catch (err) {
+      setAuthMessage(err.message || "Something went wrong.");
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem("yumspotToken");
+    localStorage.removeItem("yumspotUser");
+    setLoggedInUser(null);
+    setAuthMessage("");
+  }
+
   return (
     <div className="app">
 
@@ -119,14 +210,157 @@ export default function App() {
           <a href="#about">About</a>
         </div>
 
-        <a className="nav-button" href="#assistant">
-          Ask AI ✨
-        </a>
+        <div className="nav-auth">
+          {loggedInUser ? (
+            <>
+              <span style={{ color: "#8064a8", fontWeight: "600" }}>
+                Hi, {loggedInUser.name || "Food Lover"} 💜
+              </span>
+
+              <button
+                type="button"
+                onClick={logout}
+                style={authButtonStyle}
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => openAuth("login")}
+                style={authButtonStyle}
+              >
+                Login
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openAuth("signup")}
+                style={signupButtonStyle}
+              >
+                Sign Up
+              </button>
+            </>
+          )}
+        </div>
       </nav>
+
+      {/* AUTHENTICATION POPUP */}
+      {authMode && (
+        <div
+          style={modalOverlayStyle}
+          onClick={() => setAuthMode(null)}
+        >
+          <div
+            style={modalStyle}
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setAuthMode(null)}
+              style={closeButtonStyle}
+            >
+              ✕
+            </button>
+
+            <div style={{ textAlign: "center" }}>
+              <h2 style={{ color: "#8064a8", marginBottom: 8 }}>
+                🍽️ YumSpot
+              </h2>
+
+              <h2 style={{ color: "#302044" }}>
+                {authMode === "signup"
+                  ? "Create Your Account"
+                  : "Welcome Back!"}
+              </h2>
+
+              <p style={{ color: "#766d80" }}>
+                {authMode === "signup"
+                  ? "Join YumSpot and discover delicious food."
+                  : "Login to continue your food journey."}
+              </p>
+            </div>
+
+            <form onSubmit={handleAuthSubmit}>
+              {authMode === "signup" && (
+                <input
+                  style={authInputStyle}
+                  type="text"
+                  placeholder="Your Name"
+                  value={authName}
+                  onChange={e => setAuthName(e.target.value)}
+                  required
+                />
+              )}
+
+              <input
+                style={authInputStyle}
+                type="email"
+                placeholder="Email Address"
+                value={authEmail}
+                onChange={e => setAuthEmail(e.target.value)}
+                required
+              />
+
+              <input
+                style={authInputStyle}
+                type="password"
+                placeholder="Password"
+                value={authPassword}
+                onChange={e => setAuthPassword(e.target.value)}
+                minLength={6}
+                required
+              />
+
+              <button
+                type="submit"
+                style={{
+                  ...authSubmitStyle,
+                  opacity: authLoading ? 0.7 : 1
+                }}
+                disabled={authLoading}
+              >
+                {authLoading
+                  ? "Please wait..."
+                  : authMode === "signup"
+                    ? "Create Account"
+                    : "Login"}
+              </button>
+            </form>
+
+            {authMessage && (
+              <p style={{
+                color: "#8064a8",
+                textAlign: "center",
+                marginTop: 15
+              }}>
+                {authMessage}
+              </p>
+            )}
+
+            <p style={{ textAlign: "center", color: "#766d80" }}>
+              {authMode === "signup"
+                ? "Already have an account?"
+                : "Don't have an account?"}
+
+              <button
+                type="button"
+                onClick={() =>
+                  openAuth(authMode === "signup" ? "login" : "signup")
+                }
+                style={switchAuthStyle}
+              >
+                {authMode === "signup" ? " Login" : " Sign Up"}
+              </button>
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* HERO SECTION */}
       <section className="hero" id="home">
-
         <div className="hero-content">
           <div className="hero-tag">
             ✨ YOUR PERSONAL FOOD DISCOVERY APP
@@ -152,7 +386,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* TOP BIRYANI IMAGE */}
         <div className="hero-image-wrap">
           <img
             className="hero-food-image"
@@ -170,13 +403,10 @@ export default function App() {
 
           <div className="floating-heart">💗</div>
         </div>
-
       </section>
 
-      {/* FOOD SEARCH + RESTAURANT RESULTS */}
+      {/* FOOD SEARCH */}
       <section className="discovery-layout" id="explore">
-
-        {/* LEFT SEARCH PANEL */}
         <div className="search-panel">
           <span className="eyebrow">
             YOUR FOOD JOURNEY STARTS HERE
@@ -211,11 +441,8 @@ export default function App() {
           </form>
         </div>
 
-        {/* RIGHT RESULTS PANEL */}
         <div className="live-results">
-          <span className="eyebrow">
-            DISCOVER NEAR YOU
-          </span>
+          <span className="eyebrow">DISCOVER NEAR YOU</span>
 
           <h2>
             {searched ? "Your Food Results" : "Restaurant Results"}
@@ -267,8 +494,8 @@ export default function App() {
                     {r.openNow === true
                       ? "🟢 Open now"
                       : r.openNow === false
-                      ? "🔴 Closed"
-                      : "Opening status unavailable"}
+                        ? "🔴 Closed"
+                        : "Opening status unavailable"}
                   </p>
 
                   {r.mapsUrl && (
@@ -288,21 +515,17 @@ export default function App() {
             ))}
           </div>
         </div>
-
       </section>
 
-      {/* YUMSPOT AI ASSISTANT */}
+      {/* AI ASSISTANT */}
       <section className="ai-section" id="assistant">
-
         <div className="ai-intro">
           <div className="robot-circle">
             <span>🤖</span>
             <i>✨</i>
           </div>
 
-          <span className="eyebrow">
-            YOUR SMART FOOD BUDDY
-          </span>
+          <span className="eyebrow">YOUR SMART FOOD BUDDY</span>
 
           <h2>
             Meet YumSpot <span>AI!</span>
@@ -320,9 +543,7 @@ export default function App() {
           </div>
         </div>
 
-        {/* AI CHAT CARD */}
         <div className="ai-chat-card">
-
           <div className="chat-header">
             <div className="chat-avatar">🤖</div>
 
@@ -336,7 +557,6 @@ export default function App() {
             <span className="chat-sparkle">✦</span>
           </div>
 
-          {/* LANGUAGE SELECTION */}
           <div className="chat-language">
             <label htmlFor="language">Chat language</label>
 
@@ -354,7 +574,6 @@ export default function App() {
             </select>
           </div>
 
-          {/* CHAT MESSAGES */}
           <div className="chat-messages">
             {chatMessages.length === 0 && (
               <div className="chat-welcome">
@@ -386,7 +605,6 @@ export default function App() {
             )}
           </div>
 
-          {/* QUICK PROMPTS */}
           <div className="quick-prompts">
             <button
               type="button"
@@ -412,7 +630,6 @@ export default function App() {
 
           {chatError && <p className="error">{chatError}</p>}
 
-          {/* CHAT INPUT */}
           <form className="chat-input" onSubmit={sendMessage}>
             <input
               type="text"
@@ -433,7 +650,6 @@ export default function App() {
           <p className="chat-footnote">
             ✨ Powered by YumSpot AI
           </p>
-
         </div>
       </section>
 
@@ -441,9 +657,7 @@ export default function App() {
       <section className="featured-section">
         <div className="section-heading">
           <div>
-            <span className="eyebrow">
-              A LITTLE FOOD INSPIRATION
-            </span>
+            <span className="eyebrow">A LITTLE FOOD INSPIRATION</span>
 
             <h2>
               Cravings of the day <span>💗</span>
@@ -456,7 +670,6 @@ export default function App() {
         </div>
 
         <div className="featured-grid">
-
           <div className="featured-card">
             <img
               src="https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy%2Cf_auto%2Cq_auto%2Cw_400/RX_THUMBNAIL/IMAGES/VENDOR/2026/2/9/ba45a744-ebcc-41e5-ac7c-5fb484a62fee_1002315.jpg"
@@ -489,7 +702,6 @@ export default function App() {
               <p>Save room for dessert 🍰</p>
             </div>
           </div>
-
         </div>
       </section>
 
@@ -505,7 +717,91 @@ export default function App() {
           Made with ❤️ by YumSpot
         </p>
       </footer>
-
     </div>
   );
 }
+
+const authButtonStyle = {
+  padding: "10px 22px",
+  border: "1px solid #b99ad8",
+  borderRadius: "25px",
+  background: "white",
+  color: "#8064a8",
+  cursor: "pointer",
+  fontWeight: "600"
+};
+
+const signupButtonStyle = {
+  padding: "10px 22px",
+  border: "none",
+  borderRadius: "25px",
+  background: "#b99ad8",
+  color: "white",
+  cursor: "pointer",
+  fontWeight: "600"
+};
+
+const modalOverlayStyle = {
+  position: "fixed",
+  inset: 0,
+  background: "rgba(35, 20, 45, 0.55)",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  zIndex: 9999,
+  padding: "15px"
+};
+
+const modalStyle = {
+  position: "relative",
+  background: "#fffaff",
+  width: "100%",
+  maxWidth: "420px",
+  padding: "35px 28px",
+  borderRadius: "22px",
+  boxShadow: "0 15px 50px rgba(40,20,60,0.2)"
+};
+
+const closeButtonStyle = {
+  position: "absolute",
+  top: "15px",
+  right: "18px",
+  border: "none",
+  background: "transparent",
+  fontSize: "20px",
+  cursor: "pointer",
+  color: "#8064a8"
+};
+
+const authInputStyle = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "13px",
+  marginTop: "14px",
+  border: "1px solid #ddcce9",
+  borderRadius: "10px",
+  outline: "none",
+  fontSize: "14px",
+  background: "white"
+};
+
+const authSubmitStyle = {
+  width: "100%",
+  padding: "13px",
+  marginTop: "20px",
+  border: "none",
+  borderRadius: "25px",
+  background: "#b99ad8",
+  color: "white",
+  fontWeight: "bold",
+  fontSize: "15px",
+  cursor: "pointer"
+};
+
+const switchAuthStyle = {
+  border: "none",
+  background: "transparent",
+  color: "#8064a8",
+  fontWeight: "bold",
+  cursor: "pointer"
+};
